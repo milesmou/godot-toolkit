@@ -1,0 +1,78 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Texture2D" path="res://demo/textures/compressible.png" id="1_sample"]
+[ext_resource type="Texture2D" path="res://demo/textures/keep_lossless.png" id="2_excluded"]
+
+[node name="TextureCompressionDemo" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0.047, 0.067, 0.102, 1)
+
+[node name="Center" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="Content" type="VBoxContainer" parent="Center"]
+layout_mode = 2
+theme_override_constants/separation = 20
+
+[node name="Title" type="Label" parent="Center/Content"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 32
+text = "纹理压缩 Demo"
+horizontal_alignment = 1
+
+[node name="Samples" type="HBoxContainer" parent="Center/Content"]
+layout_mode = 2
+theme_override_constants/separation = 32
+
+[node name="Compressible" type="VBoxContainer" parent="Center/Content/Samples"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Texture" type="TextureRect" parent="Center/Content/Samples/Compressible"]
+custom_minimum_size = Vector2(256, 256)
+layout_mode = 2
+texture = ExtResource("1_sample")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Filename" type="Label" parent="Center/Content/Samples/Compressible"]
+layout_mode = 2
+text = "compressible.png"
+horizontal_alignment = 1
+
+[node name="Excluded" type="VBoxContainer" parent="Center/Content/Samples"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Texture" type="TextureRect" parent="Center/Content/Samples/Excluded"]
+custom_minimum_size = Vector2(256, 256)
+layout_mode = 2
+texture = ExtResource("2_excluded")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Filename" type="Label" parent="Center/Content/Samples/Excluded"]
+layout_mode = 2
+text = "keep_lossless.png（默认排除）"
+horizontal_alignment = 1
+
+[node name="Instructions" type="Label" parent="Center/Content"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.68, 0.75, 0.84, 1)
+text = "在 Godot 编辑器中打开「项目 → 工具 → 纹理压缩管理」"
+horizontal_alignment = 1
