@@ -1,0 +1,26 @@
+{
+	"disabled_build_options": {
+		"accesskit": false,
+		"alsa": false,
+		"d3d12": false,
+		"disable_3d": true,
+		"disable_navigation_3d": true,
+		"disable_physics_3d": true,
+		"disable_xr": true,
+		"forward_plus_renderer": false,
+		"module_godot_physics_3d_enabled": false,
+		"module_openxr_enabled": false,
+		"pulseaudio": false,
+		"sdl": false,
+		"wayland": false,
+		"x11": false
+	},
+	"disabled_classes": [
+		"MultiplayerSpawner",
+		"MultiplayerSynchronizer",
+		"NavigationAgent3D",
+		"Node3D",
+		"WorldEnvironment"
+	],
+	"type": "build_profile"
+}

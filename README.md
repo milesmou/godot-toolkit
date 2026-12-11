@@ -1,6 +1,6 @@
 # Godot Toolkit Demo
 
-使用 Godot 4.7 打开根目录的 `project.godot`。按 F5 可查看两张示例纹理。
+使用 Godot 4.8 打开根目录的 `project.godot`。按 F5 可查看两张示例纹理。
 
 ## 试用纹理压缩插件
 
