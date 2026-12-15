@@ -9,7 +9,7 @@ var _export_filter: EditorExportPlugin
 
 
 class EditorOnlyExport extends EditorExportPlugin:
-	const ADDON_PATH := "res://addons/texture_compression_manager/"
+	const ADDON_PATH := "res://addons/texture-compression-manager/"
 
 	func _get_name() -> String:
 		# Run before Godot's GDScript exporter writes compiled scripts.
