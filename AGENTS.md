@@ -1,23 +1,35 @@
-## Godot 插件目录与导出
+## Godot 插件开发规范
 
-### 目录划分
+### 目录与命名
 
-- 每个插件放在 `addons/<插件名>/`。根目录保留 `plugin.cfg` 和它指向的 `plugin.gd`。入口负责注册菜单、面板和导出回调，具体功能放入对应目录。遵循本规范并交由 `addons/build_tools/` 统一处理导出的插件，在 `plugin.cfg` 的 `[plugin]` 节声明 `export_layout="standard"`（可选 `editor_exclude` 排除仅供编辑器使用的项目配置文件），以避免误伤第三方插件。
-- 编辑器面板、检查器、导入和构建工具放在 `editor/`。需要在 Godot 编辑器内执行的脚本使用 `@tool`。纯编辑器插件只需创建 `editor/`。
-- 跨平台的游戏运行时代码直接放在 `runtime/`。原生专用代码放在 `runtime/native/`，例如原生热更和断点续传。小游戏宿主专用代码放在 `runtime/minigame/`，例如微信 `wx` 分包桥接。常规浏览器 Web 专用代码放在 `runtime/web/`。按实际需要创建平台目录。
-- 多个原生平台共用的脚本直接放在 `runtime/native/`。某个系统独有的实现按需放入 `runtime/native/windows/`、`runtime/native/macos/`、`runtime/native/linux/`、`runtime/native/android/` 或 `runtime/native/ios/`。
-- 多个小游戏宿主共用的脚本直接放在 `runtime/minigame/`。微信小游戏专属实现按需放入 `runtime/minigame/wechat/`，字节跳动小游戏专属实现按需放入 `runtime/minigame/bytedance/`。
+- 每个插件放在 `addons/<插件名>/`，目录名仅使用小写字母和数字，支持 `kebab-case`（如 `build-tools`）或 `snake_case`（如 `texture_compression_manager`），禁止空格、大写和特殊字符，且保持唯一。单个插件必须自包含，所有运行和编辑依赖都在 `addons/<插件名>/` 内部，严禁引用根目录 `demo/`、`test/` 等外部路径，确保下游按目录拉取即可独立运行。
+- 根目录保留 `plugin.cfg` 和它指向的 `plugin.gd`。`plugin.gd` 仅负责轻量注册与对称清理（`_exit_tree()` 必须完整注销菜单、控件、导出插件与信号），具体实现放入对应子目录。
+- 遵循本规范并交由 `addons/build-tools/` 统一处理导出的插件，在 `plugin.cfg` 的 `[plugin]` 节声明 `export_layout="standard"`（可选 `editor_exclude` 排除仅供编辑器使用的项目级配置文件），以避免误伤第三方插件。
+- 编辑器面板、检查器、导入和构建工具放在 `editor/`，编辑器内执行的脚本使用 `@tool`。纯编辑器插件只需创建 `editor/`。
+- 跨平台的游戏运行时代码直接放在 `runtime/`，按需创建平台目录：
+  - 原生专用代码放在 `runtime/native/`；多原生平台共用脚本放在 `runtime/native/` 根目录，单系统实现按需放入 `windows/`、`macos/`、`linux/`、`android/` 或 `ios/`。
+  - 小游戏宿主专用代码放在 `runtime/minigame/`；多宿主共用脚本放在 `runtime/minigame/` 根目录，专属实现按需放入 `wechat/` 或 `bytedance/`。
+  - 常规浏览器 Web 专用代码按需放在 `runtime/web/`。
 
 ### 依赖与导出
 
-- 编辑器代码可以引用公共运行时代码。导出后的运行时应能独立加载公共层。公共脚本和场景避免对编辑器或平台专属脚本建立静态引用。需要在 F5 中访问编辑器适配器，或按平台切换实现时，先判断环境，再用 `load()` 动态加载对应脚本。
-- 导出时排除插件入口、`editor/` 和仅供编辑器使用的配置。使用「导出选定资源」时，启用 `addons/build_tools/` 会在导出开始时按目标平台自动补入对应 `runtime/` 脚本（或将动态加载的平台脚本显式加入对应预设）。
-  - 原生包包含公共层、`runtime/native/` 根目录中的共用脚本和目标系统的子目录，排除其他系统的子目录、`runtime/minigame/` 及 `runtime/web/`。
-  - 小游戏包包含公共层、`runtime/minigame/` 根目录中的共用脚本和目标宿主的子目录，排除其他宿主的子目录、`runtime/native/` 及 `runtime/web/`。
-  - 常规浏览器 Web 包包含公共层及 `runtime/web/`，排除 `runtime/native/` 和 `runtime/minigame/`。
-- 目录名用于表达代码职责，实际打包范围由导出预设或 `EditorExportPlugin` 决定。使用导出回调排除 GDScript 时，让过滤回调先于 Godot 的 `GDScript` 导出插件运行，以免待排除脚本已被编译并写入包。
+- 编辑器代码可以引用公共运行时代码；导出后的运行时必须能独立加载公共层。公共脚本和场景禁止对 `editor/` 或平台专属脚本建立静态引用（避免 `preload()` 或静态类型依赖）。需要在 F5 中访问编辑器适配器或按平台切换实现时，先通过 `OS.has_feature(...)` 判断环境，再用 `load()` 动态加载对应脚本。
+- 导出时排除插件入口、`editor/` 和 `editor_exclude` 声明的配置。使用「导出选定资源」时，启用 `addons/build-tools/` 会在导出开始时按目标平台自动补入对应 `runtime/` 下的 `.gd` 脚本（其他非场景直接引用的运行时资产仍需在导出预设中显式包含）：
+  - 原生包包含公共层、`runtime/native/` 根目录共用脚本和目标系统子目录（`windows`、`macos`、`linux`/`linuxbsd`、`android`、`ios`），排除其他系统子目录、`runtime/minigame/` 及 `runtime/web/`。
+  - 小游戏包（含 `minigame` feature）包含公共层、`runtime/minigame/` 根目录共用脚本和目标宿主子目录（`wechat`、`bytedance`/`douyin`/`tiktok`），排除其他宿主子目录、`runtime/native/` 及 `runtime/web/`。
+  - 常规浏览器 Web 包（含 `web` 且不含 `minigame` feature）包含公共层及 `runtime/web/`，排除 `runtime/native/` 和 `runtime/minigame/`。
+- 目录名用于表达代码职责，实际打包范围由导出预设或 `EditorExportPlugin` 决定。自定义排除 GDScript 的导出插件时，`_get_name()` 需以 `"0 "` 开头，使其先于 Godot 内置 `GDScript` 导出插件运行。
 
 ### 调整与验证
 
-- 移动 `.gd` 时一并移动对应的 `.gd.uid`，并更新场景、脚本引用、导出预设、构建命令和文档中的路径。
-- 调整目录后验证编辑器插件入口和受影响的功能。改动涉及导出范围时，检查对应 ZIP 或 PCK，确认所需脚本已入包，编辑器脚本和另一平台的专属脚本已排除。
+- 新增或移动 `.gd`、`.tscn` 时一并提交或移动对应的 `.uid` 文件，并同步更新场景、脚本引用、导出预设、构建命令和文档中的路径。
+- 调整目录或导出逻辑后，验证编辑器插件启停与受影响功能，运行相关测试（如 `test/addon_export_filter_test.gd`）；涉及导出范围改动时，检查对应 ZIP 或 PCK，确认目标平台脚本已入包、编辑器脚本与非目标平台脚本已排除，且第三方插件未被误删。
+
+## Godot 插件引用规范
+
+- 业务工程和独立插件测试工程统一使用 `gd-plug` 通过根目录 `plug.gd` 按目录拉取外部插件；不再使用 Git Submodule，也不直接复制外部插件源码提交到业务仓库。
+- `addons/gd-plug/plug.gd`（及 `.uid`）和根目录 `plug.gd`（及 `.uid`）随业务仓库提交；在 `plug.gd` 中必须通过 `include` 明确列出需要的 `addons/<插件名>` 子目录，避免拉入上游仓库的 `demo/`、`test/` 等文件。
+- 联调期可使用 `"branch": "main"`；正式项目或发布分支优先锁定 `"tag"` 或 `"commit"` 以保证构建可复现。
+- `.gitignore` 必须忽略 `/.plugged/` 和所有由 `plug.gd` 拉取的外部插件目录，不得提交外部拉取的插件源码，且不要忽略 `addons/gd-plug/`、`plug.gd` 或本仓库自研插件目录。
+- 首次克隆使用 `godot --headless --path . -s plug.gd install`，更新使用 `godot --headless --path . -s plug.gd update`。安装后启用对应插件（引用声明 `export_layout="standard"` 的插件时建议同时引入并启用 `addons/build-tools`）。
+- 外部拉取的插件视为只读依赖：修改应在上游插件仓库完成并提交后，再通过 `plug.gd update` 或更新版本锁同步到业务工程。

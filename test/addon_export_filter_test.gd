@@ -1,6 +1,6 @@
 extends SceneTree
 
-const AddonExportFilter = preload("res://addons/build_tools/editor/addon_export_filter.gd")
+const AddonExportFilter = preload("res://addons/build-tools/editor/addon_export_filter.gd")
 
 
 func _init() -> void:
@@ -32,7 +32,7 @@ func _test_real_project_discovery() -> bool:
 	var discovered := AddonExportFilter.discover_managed_addons("res://addons/")
 	var addons: Dictionary = discovered["addons"]
 	var excludes: Dictionary = discovered["extra_excludes"]
-	if not _assert(addons.has("res://addons/build_tools/"), "build_tools should be discovered"):
+	if not _assert(addons.has("res://addons/build-tools/"), "build-tools should be discovered"):
 		return false
 	if not _assert(addons.has("res://addons/texture_compression_manager/"), "texture_compression_manager should be discovered"):
 		return false
@@ -138,7 +138,7 @@ func _test_collect_runtime_scripts() -> bool:
 		_write_file(addon + rel, "extends RefCounted\n")
 
 	var ok := true
-	var check := func(label: String, features: PackedStringArray, expected: Array[String]) -> bool:
+	var check := func(label: String, features: PackedStringArray, expected: Array) -> bool:
 		var got := AddonExportFilter.collect_runtime_scripts(addon, features)
 		var got_rels: Array[String] = []
 		for p in got:
