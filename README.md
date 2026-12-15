@@ -28,7 +28,8 @@
 ### 1. 目录结构与命名
 
 - 每个插件位于 `addons/<插件名>/`，目录名仅使用小写字母和数字，支持 `kebab-case`（如 `build-tools`、`godot-minigame`）或 `snake_case`（如 `texture_compression_manager`），禁止空格、大写和特殊字符，避免跨仓库引入时发生命名冲突。
-- **单插件自包含**：插件运行和编辑所需的脚本、场景、资源必须全部位于 `addons/<插件名>/` 内，严禁引用仓库根目录的 `demo/`、`test/` 等外部路径，确保下游项目按目录拉取单个插件即可独立使用。
+- **单插件自包含**：插件运行和编辑所需的脚本、场景、资源、原生扩展（GDExtension / Android AAR）、原生构建源码（C++/Java）及小游戏 JS 桥接脚本等必须全部收拢在 `addons/<插件名>/` 内部，严禁引用仓库根目录的 `demo/`、`test/` 等外部路径，也不要在顶层 `addons/` 下为同一插件拆分多个平级辅助目录，确保下游项目按单目录拉取即可独立使用。
+- 顶层 `addons/<插件名>/` 保持极简，仅保留 `plugin.cfg`、`plugin.gd`（及 `.uid`）、`editor/`、`runtime/`（以及可选的许可证/说明文件）。
 - 同一仓库内包含多个插件时，各插件目录之间保持解耦；若需协同，应通过配置约定（如 `export_layout="standard"`）而非硬编码跨插件路径。
 
 标准目录布局如下（按实际需要创建子目录，纯编辑器插件只需 `editor/`）：
@@ -39,13 +40,14 @@ addons/<插件名>/
 ├── plugin.gd                   # 编辑器插件入口（仅做注册/反注册）
 ├── editor/                     # 编辑器面板、检查器、导入/导出与构建脚本（@tool）
 └── runtime/                    # 跨平台公共运行时代码
-    ├── native/                 # 多原生平台共用的运行时代码（如热更、断点续传）
-    │   ├── windows/            # Windows 专属实现
+    ├── native/                 # 多原生平台共用的运行时代码（如热更、本地媒体解析）
+    │   ├── <跨原生扩展>/       # 可选：跨多原生平台的 GDExtension（如 ffmpeg/，内含 src/ + .gdignore）
+    │   ├── windows/            # Windows 专属脚本、GDExtension（如 dx11/）及 src/（含 .gdignore）
     │   ├── macos/              # macOS 专属实现
-    │   ├── linux/              # Linux 专属实现
-    │   ├── android/            # Android 专属实现
+    │   ├── linux/              # Linux 专属脚本、GDExtension 及 src/（含 .gdignore）
+    │   ├── android/            # Android 专属脚本、AAR 及 src/（含 .gdignore）
     │   └── ios/                # iOS 专属实现
-    ├── minigame/               # 多小游戏宿主共用的运行时代码
+    ├── minigame/               # 多小游戏宿主共用的运行时代码及 JS 桥接脚本
     │   ├── wechat/             # 微信小游戏专属实现
     │   └── bytedance/          # 字节跳动小游戏（抖音 / TikTok）专属实现
     └── web/                    # 常规浏览器 Web 专属实现
@@ -81,7 +83,10 @@ export_layout="standard"
 ### 4. 运行时依赖与平台隔离
 
 - 编辑器代码可以引用 `runtime/` 公共运行时代码；导出后的运行时必须能够独立加载，不依赖 `editor/` 或插件入口。
-- 公共脚本和场景禁止对 `editor/` 或平台专属目录建立静态引用（避免 `preload()` 或直接类型依赖）。需要在编辑器预览（F5）中访问编辑器适配器，或按平台切换实现时，先通过 `OS.has_feature(...)` 判断环境，再用 `load()` 动态加载对应脚本。
+- 公共脚本和场景禁止对 `editor/` 或平台专属目录建立静态引用（避免 `preload()` 或直接类型依赖）。需要在编辑器预览（F5）中访问编辑器适配器，或按平台切换实现时，先通过 `OS.has_feature(...)` 判断环境，再用 `ResourceLoader.exists()` + `load()` 动态加载对应脚本；动态加载的实例字段使用 `RefCounted` / `Object` 标注，对其方法返回值避免无类型推导的 `:=`（应显式标注类型或通过 `str()` 等显式转换，避免 Godot 解析报错）。
+- **原生源码与二进制产物共存规范**：
+  - C++/Java 原生构建源码统一放在对应平台目录的 `src/` 下（如 `runtime/native/windows/src/`、`runtime/native/android/src/`、`runtime/native/ffmpeg/src/`），并在 `src/` 内放置 `.gdignore`，防止 Godot 扫描或导入非游戏资源。
+  - 本地编译或脚本下载生成的二进制产物（`.dll`、`.so`、`.dylib`、`.aar` 及对应 `.gdextension`）直接产出到对应平台目录，便于 Godot 自动发现和 `build-tools` 按平台过滤；若不纳入 Git 仓库，应在 `.gitignore` 中按产物目录或后缀精确忽略，**避免误忽略同级 `src/` 源码**。
 
 ### 5. 导出过滤与自动补包
 
@@ -115,6 +120,7 @@ export_layout="standard"
 
 ### 2. `plug.gd` 编写规范
 
+- 始终使用完整 Git URL（如 `https://github.com/owner/repo.git` 或 SSH URL），不要使用 `"owner/repo"` 简写（`gd-plug` 会对简写自动拼接 `https://git::@github.com/...` 强制空凭据，导致私有仓库拉取失败并返回错误码 128）。
 - 始终通过 `include` 明确列出需要拉取的插件子目录（如 `["addons/build-tools"]`），避免把上游仓库的 `demo/`、`test/`、`project.godot` 等文件拉入当前工程。
 - 从同一仓库引用多个插件时，在同一个 `plug()` 调用的 `include` 列表中合并声明。
 
