@@ -15,7 +15,7 @@
 ### 依赖与导出
 
 - 编辑器代码可以引用公共运行时代码；导出后的运行时必须能独立加载公共层。公共脚本和场景禁止对 `editor/` 或平台专属脚本建立静态引用（避免 `preload()` 或静态类型依赖）。需要在 F5 中访问编辑器适配器或按平台切换实现时，先通过 `OS.has_feature(...)` 判断环境，再用 `ResourceLoader.exists()` + `load()` 动态加载对应脚本；动态加载对象的成员改用基类（如 `RefCounted` / `Object`）标注，对其方法返回值避免无类型推导的 `:=`（应显式标注类型或做类型转换）。
-- 导出时排除插件入口、`editor/` 和 `editor_exclude` 声明的配置。使用「导出选定资源」时，启用 `addons/build-tools/` 会在导出开始时按目标平台自动补入对应 `runtime/` 下的 `.gd` 脚本（其他非场景直接引用的运行时资产仍需在导出预设中显式包含）：
+- 导出时排除插件入口、`editor/` 和 `editor_exclude` 声明的配置。脚本与其他运行时资源使用相同平台规则。按 README 第 5 节将资源分配给 PCK、平台库导出流程或宿主目录，禁止将平台库当作普通数据补入 PCK。预设需在生成扩展注册清单前排除非目标扩展。
   - 原生包包含公共层、`runtime/native/` 根目录共用脚本和目标系统子目录（`windows`、`macos`、`linux`/`linuxbsd`、`android`、`ios`），排除其他系统子目录、`runtime/minigame/` 及 `runtime/web/`。
   - 小游戏包（含 `minigame` feature）包含公共层、`runtime/minigame/` 根目录共用脚本和目标宿主子目录（`wechat`、`bytedance`/`douyin`/`tiktok`），排除其他宿主子目录、`runtime/native/` 及 `runtime/web/`。
   - 常规浏览器 Web 包（含 `web` 且不含 `minigame` feature）包含公共层及 `runtime/web/`，排除 `runtime/native/` 和 `runtime/minigame/`。

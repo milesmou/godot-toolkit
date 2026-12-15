@@ -6,7 +6,7 @@
 
 ### 1. 构建工具插件（`addons/build-tools/`）
 
-通用构建与导出插件，当前提供**标准插件目录导出过滤与目标平台脚本自动补包**功能，后续可扩展其他构建能力。
+通用构建与导出插件，当前提供**标准插件目录导出过滤与目标平台脚本和资源自动补包**功能，后续可扩展其他构建能力。
 
 - 入口：`addons/build-tools/plugin.gd`
 - 导出过滤模块：`addons/build-tools/editor/addon_export_filter.gd`
@@ -94,7 +94,12 @@ export_layout="standard"
   - **原生包**：包含 `runtime/` 公共层、`runtime/native/` 根目录共用脚本和目标系统子目录（匹配 `windows`、`macos`、`linux` / `linuxbsd`、`android`、`ios`），排除其他系统子目录、`runtime/minigame/` 及 `runtime/web/`。
   - **小游戏包**（含 `minigame` feature）：包含 `runtime/` 公共层、`runtime/minigame/` 根目录共用脚本和目标宿主子目录（匹配 `wechat`、`bytedance` / `douyin` / `tiktok`），排除其他宿主子目录、`runtime/native/` 及 `runtime/web/`。
   - **常规浏览器 Web 包**（含 `web` 且不含 `minigame` feature）：包含 `runtime/` 公共层及 `runtime/web/`，排除 `runtime/native/` 和 `runtime/minigame/`。
-- 在「导出选定场景/资源」模式下，`addons/build-tools/` 会在 `_export_begin()` 中自动扫描目标平台所需的 `runtime/` 下的 `.gd` 脚本并通过 `add_file()` 补入 PCK（自动跳过已选中文件及 Autoload）。若插件包含除 `.gd` 以外的非场景直接引用运行时资源（如额外配置、Shader、原生库），仍需在场景中引用或在导出预设过滤器中显式包含。
+- 脚本与其他运行时文件共用上面的平台规则。只扫描已声明标准布局的插件，跳过隐藏目录、符号链接、含 .gdignore 的子目录和 native 下的 src。把源码、构建配置和私密数据放在运行时目录之外。
+- 配置、数据、着色器、场景及媒体按原路径加入 PCK。选定资源模式会补入动态加载的脚本、支持的导入资源映射和匹配平台的产物。文件类型见 addon_export_filter.gd 中的 destination。复杂场景的依赖仍应通过 Godot 预设选择。
+- 已在 .gdextension 的 libraries 或 dependencies 中声明的库交给 Godot。选定资源模式应在预设 include_filter 中加入目标清单，并通过 exclude_filter 提前排除其他平台目录，否则引擎生成的 extension_list.cfg 可能保留失效路径。示例见视频工程的 export_presets.cfg。
+- 独立 DLL、SO 和 dylib 交由目标平台的共享库导出流程，iOS 静态库交由 Xcode 工程。多架构 Android 的 SO 需在文件名或目录中标明 ABI（如 arm64-v8a/libexample.so）。Android 的 AAR/JAR 交给 Gradle，已有自定义注册逻辑的插件在 [plugin] 下设置 android_libraries="custom" 避免重复。
+- Web 导出到 HTML 时，JS、MJS 和 WASM 按 addons 下的相对路径放到页面旁。启用配套的 godot-minigame 导出器时，宿主文件放在 js/libs/<插件名>/runtime/ 下。可在 [plugin] 设置 minigame_entry="runtime/minigame/bridge.js"，将入口导入到 game.js 的 adapter 之后。未指定入口的脚本只复制，不自动执行。
+- 单独导出 PCK 或资源 ZIP 不等于生成完整应用。包外文件、签名及平台构建步骤应在对应平台完整导出时验证。插件只处理已有文件，不推断缺失库或后端替代关系。
 - 目录名仅用于表达职责，实际打包范围由导出预设或 `EditorExportPlugin` 决定。自定义排除 GDScript 的 `EditorExportPlugin` 时，`_get_name()` 需以 `"0 "` 开头，使其先于 Godot 内置的 `GDScript` 导出插件运行，避免待排除脚本已被编译并写入包。
 
 ### 6. UID 管理与验证

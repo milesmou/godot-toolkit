@@ -9,6 +9,7 @@ func _init() -> void:
 	failed = not _test_real_project_discovery() or failed
 	failed = not _test_third_party_protection_and_filtering() or failed
 	failed = not _test_collect_runtime_scripts() or failed
+	failed = not _test_resource_routes() or failed
 	if failed:
 		quit(1)
 		return
@@ -180,3 +181,38 @@ func _remove_dir_recursive(path: String) -> void:
 			DirAccess.remove_absolute(full)
 	dir.list_dir_end()
 	DirAccess.remove_absolute(path)
+
+
+func _test_resource_routes() -> bool:
+	var root := OS.get_temp_dir().path_join("route_test_%d" % OS.get_process_id()) + "/"
+	var addon := root + "demo/"
+	var base := addon + "runtime/"
+	var win := PackedStringArray(["windows", "x86_64"])
+	var android := PackedStringArray(["android", "arm64"])
+	var wx := PackedStringArray(["web", "minigame", "wechat"])
+	var ok := true
+	for rel in ["data.json", "native/windows/codec.dll", "native/android/api.aar",
+			"native/windows/src/build.json", "native/linux/lib.so", "minigame/wechat/wx.js",
+			"minigame/douyin/tt.js", "hidden/.gdignore", "hidden/skip.json"]:
+		_write_file(base + rel, "test")
+	var manifest := base + "native/windows/codec.gdextension"
+	_write_file(manifest, "[libraries]\nwindows.x86_64=\"codec.dll\"\n[dependencies]\nwindows={\"aux.dll\": \"\"}\n")
+	var files := AddonExportFilter.collect_runtime_files(addon, win)
+	var owned := AddonExportFilter.manifest_files(files)
+	ok = _assert(files.size() == 3 and files.has(base + "data.json"), "native data and source exclusion") and ok
+	ok = _assert(owned.has(base + "native/windows/codec.dll") and owned.has(base + "native/windows/aux.dll"), "manifest owns libraries and dependencies") and ok
+	files = AddonExportFilter.collect_runtime_files(addon, wx)
+	ok = _assert(files.size() == 2 and files.has(base + "minigame/wechat/wx.js"), "host filtering") and ok
+	for row in [
+		["shader.gdshader", win, "pack"], ["foo.dll", win, "shared"],
+		["foo.debug.dll", win, "ignore"], ["foo.dll", android, "ignore"],
+		["lib.arm64-v8a.so", android, "shared"], ["lib.x86_64.so", android, "ignore"],
+		["plugin.aar", android, "gradle"], ["bridge.js", wx, "external"],
+		["lib.so", PackedStringArray(["linuxbsd"]), "shared"],
+		["lib.a", PackedStringArray(["ios"]), "static"],
+		["lib.dylib", PackedStringArray(["macos"]), "shared"],
+	]:
+		ok = _assert(AddonExportFilter.destination(row[0], row[1], false) == row[2], "route " + row[0]) and ok
+	ok = _assert(AddonExportFilter.library_tags("arm64-v8a/libtest.so", android) == PackedStringArray(["arm64"]), "Android ABI") and ok
+	_remove_dir_recursive(root)
+	return ok
