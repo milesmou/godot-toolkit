@@ -29,15 +29,55 @@ const DATA_TYPES := ["json", "cfg", "ini", "csv", "xml", "txt", "bin", "bytes", 
 const LIB_TYPES := ["dll", "so", "dylib", "a", "aar", "jar"]
 var _added := {}
 var _sidecars := {}
+var _scene_root_key := ""
+
+
+static func should_include_main_scene(output: String, mode: int) -> bool:
+	if mode not in [EditorExportPreset.EXPORT_SELECTED_SCENES, EditorExportPreset.EXPORT_SELECTED_RESOURCES]:
+		return false
+	# Linux executables can be extensionless. Standalone packs are never roots.
+	return not output.is_empty() and output.get_extension().to_lower() not in ["pck", "zip"]
+
+
+func _include_main_scene(preset: EditorExportPreset, output: String) -> void:
+	if not should_include_main_scene(output, preset.get_export_filter()):
+		return
+	var scene := str(preset.get_project_setting("application/run/main_scene"))
+	if scene.begins_with("uid://"):
+		var id := ResourceUID.text_to_id(scene)
+		if not ResourceUID.has_id(id):
+			return
+		scene = ResourceUID.get_id_path(id)
+	if not scene.begins_with("res://") or not FileAccess.file_exists(scene) or preset.has_export_file(scene):
+		return
+	if matches_filter(scene, preset.get_exclude_filter()):
+		push_warning("build-tools: main scene explicitly excluded: " + scene)
+		return
+	# Godot exposes selected files read-only. Its dependency pass also walks
+	# autoloads. Supply a temporary root only until the first file callback,
+	# before project.binary is written. Never save settings or edit the preset.
+	_scene_root_key = "autoload/BuildToolsExportRoot%d" % get_instance_id()
+	while ProjectSettings.has_setting(_scene_root_key):
+		_scene_root_key += "_"
+	ProjectSettings.set_setting(_scene_root_key, scene)
+	ProjectSettings.set_initial_value(_scene_root_key, scene)
+
+
+func _clear_scene_root() -> void:
+	if not _scene_root_key.is_empty():
+		ProjectSettings.clear(_scene_root_key)
+		_scene_root_key = ""
 
 
 func _export_begin(features: PackedStringArray, debug: bool, output: String, _flags: int) -> void:
+	_clear_scene_root()
 	_refresh_managed_addons()
 	_added.clear()
 	_sidecars.clear()
 	var preset := get_export_preset()
 	if preset == null:
 		return
+	_include_main_scene(preset, output)
 	var all_resources := preset.get_export_filter() == EditorExportPreset.EXPORT_ALL_RESOURCES
 	var selected := preset.get_files_to_export()
 	for prefix in _managed_addons:
@@ -108,6 +148,7 @@ func _add_import(path: String, features: PackedStringArray) -> void:
 
 
 func _export_file(path: String, _type: String, features: PackedStringArray) -> void:
+	_clear_scene_root()
 	if not _scanned:
 		_refresh_managed_addons()
 	if _added.has(path) or should_skip_for_managed(path, features, _managed_addons, _extra_excluded_paths):
@@ -121,6 +162,7 @@ func _export_file(path: String, _type: String, features: PackedStringArray) -> v
 
 
 func _export_end() -> void:
+	_clear_scene_root()
 	for source in _sidecars:
 		var target: String = _sidecars[source]
 		var err := DirAccess.make_dir_recursive_absolute(target.get_base_dir())

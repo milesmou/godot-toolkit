@@ -10,6 +10,7 @@ func _init() -> void:
 	failed = not _test_third_party_protection_and_filtering() or failed
 	failed = not _test_collect_runtime_scripts() or failed
 	failed = not _test_resource_routes() or failed
+	failed = not _test_main_scene_exports() or failed
 	if failed:
 		quit(1)
 		return
@@ -215,4 +216,16 @@ func _test_resource_routes() -> bool:
 		ok = _assert(AddonExportFilter.destination(row[0], row[1], false) == row[2], "route " + row[0]) and ok
 	ok = _assert(AddonExportFilter.library_tags("arm64-v8a/libtest.so", android) == PackedStringArray(["arm64"]), "Android ABI") and ok
 	_remove_dir_recursive(root)
+	return ok
+
+
+func _test_main_scene_exports() -> bool:
+	var ok := true
+	for mode in [EditorExportPreset.EXPORT_SELECTED_SCENES, EditorExportPreset.EXPORT_SELECTED_RESOURCES]:
+		for path in ["game.exe", "game.apk", "game", "game.html", "game.app"]:
+			ok = _assert(AddonExportFilter.should_include_main_scene(path, mode), "application " + path) and ok
+		for path in ["", "base.pck", "group.PCK", "assets.zip", "game.exe/patch.pck"]:
+			ok = _assert(not AddonExportFilter.should_include_main_scene(path, mode), "pack " + path) and ok
+	for mode in [EditorExportPreset.EXPORT_ALL_RESOURCES, EditorExportPreset.EXPORT_CUSTOMIZED]:
+		ok = _assert(not AddonExportFilter.should_include_main_scene("game.exe", mode), "respect mode %s" % mode) and ok
 	return ok

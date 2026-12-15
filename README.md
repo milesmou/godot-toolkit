@@ -90,6 +90,8 @@ export_layout="standard"
 
 ### 5. 导出过滤与自动补包
 
+- 导出应用时，在“导出选定场景”或“导出选定资源”模式下，build-tools 会临时把项目默认场景作为依赖收集入口，连同依赖一起导出。支持场景路径与 UID，尊重显式排除规则。不会改写预设、编辑器复选框或项目文件。单独导出 .pck、.zip 时不自动追加默认场景，手动选择的场景及已有依赖仍正常导出。
+
 - 启用 `addons/build-tools/` 后，所有声明 `export_layout="standard"` 的插件在导出时都会排除插件入口、`editor/` 及 `editor_exclude` 声明的配置，并按目标平台导出特征（feature）保留对应的 `runtime/` 内容：
   - **原生包**：包含 `runtime/` 公共层、`runtime/native/` 根目录共用脚本和目标系统子目录（匹配 `windows`、`macos`、`linux` / `linuxbsd`、`android`、`ios`），排除其他系统子目录、`runtime/minigame/` 及 `runtime/web/`。
   - **小游戏包**（含 `minigame` feature）：包含 `runtime/` 公共层、`runtime/minigame/` 根目录共用脚本和目标宿主子目录（匹配 `wechat`、`bytedance` / `douyin` / `tiktok`），排除其他宿主子目录、`runtime/native/` 及 `runtime/web/`。
