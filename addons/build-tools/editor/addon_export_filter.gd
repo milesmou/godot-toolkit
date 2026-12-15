@@ -39,6 +39,89 @@ static func should_include_main_scene(output: String, mode: int) -> bool:
 	return not output.is_empty() and output.get_extension().to_lower() not in ["pck", "zip"]
 
 
+# Godot exposes the preset file list as read-only. Use the export dialog's
+# normal checkbox signal when it is editing this exact preset.
+static func _check_scene_in_dialog(preset: EditorExportPreset, scene: String) -> bool:
+	if not Engine.is_editor_hint():
+		return false
+	var root := EditorInterface.get_base_control().get_tree().root
+	for dialog in root.find_children("*", "ProjectExportDialog", true, false):
+		for inspector in dialog.find_children("*", "EditorInspector", true, false):
+			if inspector.get_edited_object() != preset:
+				continue
+			for tree in dialog.find_children("*", "Tree", true, false):
+				if tree.check_propagated_to_item.get_connections().is_empty():
+					continue
+				var item: TreeItem = tree.get_root()
+				while item != null:
+					if item.get_metadata(0) == scene and item.get_cell_mode(0) == TreeItem.CELL_MODE_CHECK:
+						item.set_checked(0, true)
+						item.propagate_check(0, true)
+						return preset.has_export_file(scene)
+					item = item.get_next_in_tree()
+	return false
+
+
+# Command-line exports have no active inspector. Keep unrelated sections,
+# comments and editor options intact instead of reserializing the whole file.
+static func save_main_scene(file: String, name: String, scene: String) -> Error:
+	var text := FileAccess.get_file_as_string(file)
+	var config := ConfigFile.new()
+	var err := config.parse(text)
+	if err != OK:
+		return err
+	for section in config.get_sections():
+		if not section.begins_with("preset.") or not section.trim_prefix("preset.").is_valid_int():
+			continue
+		if config.get_value(section, "name", "") != name:
+			continue
+		if config.get_value(section, "export_filter", "") not in ["scenes", "resources"]:
+			return ERR_INVALID_DATA
+		var files: PackedStringArray = config.get_value(section, "export_files", PackedStringArray())
+		if files.has(scene):
+			return OK
+		files.append(scene)
+		var lines := text.split("\n")
+		var start := -1
+		var existing := -1
+		for i in lines.size():
+			var line := lines[i].strip_edges()
+			if line.begins_with("["):
+				if start >= 0:
+					break
+				if line == "[" + section + "]":
+					start = i
+			elif start >= 0 and line.get_slice("=", 0).strip_edges() == "export_files":
+				existing = i
+				break
+		if start == -1:
+			return ERR_INVALID_DATA
+		var value := "export_files=" + var_to_str(files) + ("\r" if text.contains("\r\n") else "")
+		if existing >= 0:
+			lines[existing] = value
+		else:
+			lines.insert(start + 1, value)
+		var updated := "\n".join(lines)
+		if config.parse(updated) != OK or config.get_value(section, "export_files") != files:
+			return ERR_INVALID_DATA
+		var temp := file + ".%d.tmp" % OS.get_process_id()
+		var writer := FileAccess.open(temp, FileAccess.WRITE)
+		if not writer:
+			return FileAccess.get_open_error()
+		var stored := writer.store_string(updated)
+		writer.close()
+		if not stored or FileAccess.get_file_as_string(temp) != updated:
+			err = ERR_FILE_CANT_WRITE
+		elif FileAccess.get_file_as_string(file) != text:
+			err = ERR_BUSY
+		else:
+			err = DirAccess.rename_absolute(temp, file)
+		if err != OK:
+			DirAccess.remove_absolute(temp)
+		return err
+	return ERR_DOES_NOT_EXIST
+
+
 func _include_main_scene(preset: EditorExportPreset, output: String) -> void:
 	if not should_include_main_scene(output, preset.get_export_filter()):
 		return
@@ -53,9 +136,14 @@ func _include_main_scene(preset: EditorExportPreset, output: String) -> void:
 	if matches_filter(scene, preset.get_exclude_filter()):
 		push_warning("build-tools: main scene explicitly excluded: " + scene)
 		return
-	# Godot exposes selected files read-only. Its dependency pass also walks
+	if _check_scene_in_dialog(preset, scene):
+		return
+	var err := save_main_scene("res://export_presets.cfg", preset.get_preset_name(), scene)
+	if err != OK:
+		push_warning("build-tools: failed to save main scene for %s: %s" % [preset.get_preset_name(), error_string(err)])
+	# The already loaded command-line preset is read-only. Its dependency pass walks
 	# autoloads. Supply a temporary root only until the first file callback,
-	# before project.binary is written. Never save settings or edit the preset.
+	# before project.binary is written. Never persist the temporary autoload.
 	_scene_root_key = "autoload/BuildToolsExportRoot%d" % get_instance_id()
 	while ProjectSettings.has_setting(_scene_root_key):
 		_scene_root_key += "_"

@@ -11,6 +11,7 @@ func _init() -> void:
 	failed = not _test_collect_runtime_scripts() or failed
 	failed = not _test_resource_routes() or failed
 	failed = not _test_main_scene_exports() or failed
+	failed = not _test_saved_scene_selection() or failed
 	if failed:
 		quit(1)
 		return
@@ -228,4 +229,25 @@ func _test_main_scene_exports() -> bool:
 			ok = _assert(not AddonExportFilter.should_include_main_scene(path, mode), "pack " + path) and ok
 	for mode in [EditorExportPreset.EXPORT_ALL_RESOURCES, EditorExportPreset.EXPORT_CUSTOMIZED]:
 		ok = _assert(not AddonExportFilter.should_include_main_scene("game.exe", mode), "respect mode %s" % mode) and ok
+	return ok
+
+
+func _test_saved_scene_selection() -> bool:
+	var tmp := OS.get_temp_dir().path_join("build-tools-presets-%d" % OS.get_process_id())
+	var path := tmp.path_join("export_presets.cfg")
+	var original := '[preset.0]\nname="App"\nexport_filter="resources"\nexport_files=PackedStringArray("res://old.tscn")\n'
+	var other := '[preset.1]\nname="Pack"\nexport_filter="scenes"\n; keep this comment\n'
+	_write_file(path, original + other)
+	var scene := "res://demo/main.tscn"
+	var ok := true
+	for i in 2:
+		ok = _assert(AddonExportFilter.save_main_scene(path, "App", scene) == OK, "save app preset") and ok
+		var saved := FileAccess.get_file_as_string(path)
+		ok = _assert(saved.ends_with(other), "other preset unchanged") and ok
+		var cfg := ConfigFile.new()
+		ok = _assert(cfg.parse(saved) == OK and cfg.get_value("preset.0", "export_files") == PackedStringArray(["res://old.tscn", scene]), "append scene exactly once") and ok
+	ok = _assert(AddonExportFilter.save_main_scene(path, "Pack", scene) == OK, "create missing export_files") and ok
+	var config := ConfigFile.new()
+	ok = _assert(config.load(path) == OK and config.get_value("preset.1", "export_files") == PackedStringArray([scene]), "new selection saved") and ok
+	_remove_dir_recursive(tmp)
 	return ok
