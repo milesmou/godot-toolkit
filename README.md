@@ -123,10 +123,10 @@ export_layout="standard"
 在需要引用插件的项目中保留以下受版本控制的文件：
 
 - `addons/godot-pm/`：`godot-pm` 插件目录（通过 Godot Asset Library 或 GitHub Release ZIP 安装），随业务仓库提交并在 `project.godot` 中默认启用，确保克隆后打开工程即自动同步。
-- `packages.json`：位于项目根目录的依赖声明文件。
-- `packages-lock.json`：锁定精确 commit 与传递依赖，保证团队和 CI 构建可复现。
+- `packages/packages.json`：依赖声明文件。
+- `packages/packages-lock.json`：锁定精确 commit 与传递依赖，保证团队和 CI 构建可复现。
 
-### 2. `packages.json` 编写规范
+### 2. `packages/packages.json` 编写规范
 
 - 始终使用完整 Git URL（如 `https://github.com/owner/repo.git` 或 SSH URL）。
 - 始终通过 `include` 明确列出需要拉取的插件子目录（如 `["addons/build-tools"]`），避免把上游仓库的 `demo/`、`test/`、`project.godot` 等文件拉入当前工程。
@@ -157,16 +157,16 @@ export_layout="standard"
 
 ### 3. 版本锁定与本地联调
 
-- **联调 / 开发期**：可使用 `"branch": "main"`，或通过本机 `packages.local.json`（进 `.gitignore`）将任意依赖临时覆盖为本机路径而不污染 `packages-lock.json`。
-- **正式项目 / 发布分支**：建议锁定 `"tag": "vX.Y.Z"` 或 `"commit": "<SHA>"`，并提交 `packages-lock.json` 确保构建可复现。
+- **联调 / 开发期**：可使用 `"branch": "main"`，或通过本机 `packages/packages.local.json`（进 `.gitignore`）将任意依赖临时覆盖为本机路径而不污染 `packages/packages-lock.json`。
+- **正式项目 / 发布分支**：建议锁定 `"tag": "vX.Y.Z"` 或 `"commit": "<SHA>"`，并提交 `packages/packages-lock.json` 确保构建可复现。
 
 ### 4. `.gitignore` 配置规范
 
-- 必须忽略 `packages.local.json`，以及所有由 `godot-pm` 拉取的外部插件目录，禁止将拉取下来的插件源码提交到当前仓库（Git 缓存与同步状态统一存放在 `.godot/godot-pm/`）。
-- **不要**忽略 `addons/godot-pm/`、`packages.json` 和 `packages-lock.json`；若仓库同时维护自研插件，仅忽略外部拉取的目录，不要忽略整个 `/addons/`。
+- 必须忽略 `packages/packages.local.json`，以及所有由 `godot-pm` 拉取的外部插件目录，禁止将拉取下来的插件源码提交到当前仓库（Git 缓存与同步状态统一存放在 `.godot/godot-pm/`）。
+- **不要**忽略 `addons/godot-pm/`、`packages/packages.json` 和 `packages/packages-lock.json`；若仓库同时维护自研插件，仅忽略外部拉取的目录，不要忽略整个 `/addons/`。
 
 ```gitignore
-packages.local.json
+packages/packages.local.json
 /addons/build-tools/
 /addons/godot-minigame/
 ```
@@ -175,5 +175,5 @@ packages.local.json
 
 - **自动安装**：首次克隆项目后直接用 Godot 编辑器打开 `project.godot`，`godot-pm` 会自动拉取缺失依赖、启用插件并在需要时重启编辑器。
 - **手动管理**：通过「Project → Tools → Package Manager (godot-pm)」执行 Sync、Update All、单包更新、添加/移除依赖或配置本地覆盖。
-- **只读依赖原则**：通过 `godot-pm` 拉取的目录视为只读依赖。如需修改外部插件，应在上游插件仓库完成改动、测试并推送后，再在业务工程中执行 Update 同步（联调期间可使用 `packages.local.json`）。
+- **只读依赖原则**：通过 `godot-pm` 拉取的目录视为只读依赖。如需修改外部插件，应在上游插件仓库完成改动、测试并推送后，再在业务工程中执行 Update 同步（联调期间可使用 `packages/packages.local.json`）。
 - **项目文档同步**：接入 `godot-pm` 的工程应在自身 `README.md` 中说明依赖列表与自动同步流程。
