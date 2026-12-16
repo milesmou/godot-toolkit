@@ -28,9 +28,9 @@
 
 ## Godot 插件引用规范
 
-- 业务工程和独立插件测试工程统一使用 `gd-plug` 通过根目录 `plug.gd` 按目录拉取外部插件；不再使用 Git Submodule，也不直接复制外部插件源码提交到业务仓库。
-- `addons/gd-plug/plug.gd`（及 `.uid`）和根目录 `plug.gd`（及 `.uid`）随业务仓库提交；在 `plug.gd` 中统一使用完整 Git URL（如 `https://github.com/owner/repo.git` 或 SSH URL，避免 `"owner/repo"` 简写触发 `git::@` 导致私有仓库拉取失败），并通过 `include` 明确列出需要的 `addons/<插件名>` 子目录，避免拉入上游仓库的 `demo/`、`test/` 等文件。
-- 联调期可使用 `"branch": "main"`；正式项目或发布分支优先锁定 `"tag"` 或 `"commit"` 以保证构建可复现。
-- `.gitignore` 必须忽略 `/.plugged/` 和所有由 `plug.gd` 拉取的外部插件目录，不得提交外部拉取的插件源码，且不要忽略 `addons/gd-plug/`、`plug.gd` 或本仓库自研插件目录。
-- 首次克隆使用 `godot --headless --path . -s plug.gd install`，更新使用 `godot --headless --path . -s plug.gd update`。安装后启用对应插件（引用声明 `export_layout="standard"` 的插件时建议同时引入并启用 `addons/build-tools`）。
-- 外部拉取的插件视为只读依赖：修改应在上游插件仓库完成并提交后，再通过 `plug.gd update` 或更新版本锁同步到业务工程。
+- 业务工程和独立插件测试工程统一使用 `godot-pm`（[milesmou/godot-pm](https://github.com/milesmou/godot-pm)）通过根目录 `packages.json` 和 `packages-lock.json` 按目录拉取外部插件；不再使用 Git Submodule 或 `gd-plug`，也不直接复制外部插件源码提交到业务仓库。
+- `addons/godot-pm/`（可通过 Godot Asset Library 或 GitHub Release 安装）、根目录 `packages.json` 和 `packages-lock.json` 随业务仓库提交，并在 `project.godot` 的 `[editor_plugins]` 中启用 `res://addons/godot-pm/plugin.cfg`；在 `packages.json` 中统一使用完整 Git URL（如 `https://github.com/owner/repo.git` 或 SSH URL），并通过 `include` 明确列出需要的 `addons/<插件名>` 子目录，避免拉入上游仓库的 `demo/`、`test/` 等文件。
+- 联调期可使用 `"branch": "main"`（或通过 `packages.local.json` 配置本机路径覆盖而不污染 `packages-lock.json`）；正式项目或发布分支优先锁定 `"tag"` 或 `"commit"`，并提交 `packages-lock.json` 保证构建可复现。
+- `.gitignore` 必须忽略 `packages.local.json` 和所有由 `godot-pm` 拉取的外部插件目录，不得提交外部拉取的插件源码，且不要忽略 `addons/godot-pm/`、`packages.json`、`packages-lock.json` 或本仓库自研插件目录（Git 缓存与同步状态保存在 `.godot/godot-pm/`）。
+- 首次克隆后直接用 Godot 编辑器打开工程，`godot-pm` 会自动拉取缺失依赖、启用插件并在需要时重启编辑器；日常可在编辑器菜单「Project → Tools → Package Manager (godot-pm)」执行 Sync、Update 或设置本地覆盖。引用声明 `export_layout="standard"` 的插件时建议同时引入并启用 `addons/build-tools`。
+- 外部拉取的插件视为只读依赖：修改应在上游插件仓库完成并提交后，再通过 `godot-pm` 更新同步到业务工程（本地联调期间可使用 `packages.local.json`）。

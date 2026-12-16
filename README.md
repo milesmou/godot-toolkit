@@ -116,68 +116,64 @@ export_layout="standard"
 
 ## Godot 插件引用规范
 
-业务工程或独立插件测试工程引用外部 Godot 插件时，统一采用 [gd-plug](https://github.com/imjp94/gd-plug) 按目录拉取，**不再使用 Git Submodule**（避免整库拉入或维护子目录镜像分支），也**不手动复制外部插件源码提交到业务仓库**。
+业务工程或独立插件测试工程引用外部 Godot 插件时，统一采用 [godot-pm](https://github.com/milesmou/godot-pm) 按目录拉取，**不再使用 Git Submodule 或 `gd-plug`**（避免整库拉入或手工命令行初始化），也**不手动复制外部插件源码提交到业务仓库**。
 
 ### 1. 工程接入结构
 
 在需要引用插件的项目中保留以下受版本控制的文件：
 
-- `addons/gd-plug/plug.gd`（及 `addons/gd-plug/plug.gd.uid`）：`gd-plug` 核心脚本，随业务仓库提交，确保克隆后开箱可用。
-- `plug.gd`（及 `plug.gd.uid`）：位于项目根目录的依赖声明文件。
+- `addons/godot-pm/`：`godot-pm` 插件目录（通过 Godot Asset Library 或 GitHub Release ZIP 安装），随业务仓库提交并在 `project.godot` 中默认启用，确保克隆后打开工程即自动同步。
+- `packages.json`：位于项目根目录的依赖声明文件。
+- `packages-lock.json`：锁定精确 commit 与传递依赖，保证团队和 CI 构建可复现。
 
-### 2. `plug.gd` 编写规范
+### 2. `packages.json` 编写规范
 
-- 始终使用完整 Git URL（如 `https://github.com/owner/repo.git` 或 SSH URL），不要使用 `"owner/repo"` 简写（`gd-plug` 会对简写自动拼接 `https://git::@github.com/...` 强制空凭据，导致私有仓库拉取失败并返回错误码 128）。
+- 始终使用完整 Git URL（如 `https://github.com/owner/repo.git` 或 SSH URL）。
 - 始终通过 `include` 明确列出需要拉取的插件子目录（如 `["addons/build-tools"]`），避免把上游仓库的 `demo/`、`test/`、`project.godot` 等文件拉入当前工程。
-- 从同一仓库引用多个插件时，在同一个 `plug()` 调用的 `include` 列表中合并声明。
 
 示例：
 
-```gdscript
-#!/usr/bin/env -S godot --headless --script
-extends "res://addons/gd-plug/plug.gd"
-
-
-func _plugging() -> void:
-	plug("https://github.com/milesmou/godot-toolkit.git", {
-		"include": [
-			"addons/build-tools",
-			"addons/texture-compression-manager",
-		],
-		"branch": "main",
-	})
+```json
+{
+	"schema_version": 1,
+	"auto_sync_on_open": true,
+	"auto_restart_on_sync": true,
+	"dependencies": {
+		"build-tools": {
+			"git": "https://github.com/milesmou/godot-toolkit.git",
+			"branch": "main",
+			"include": ["addons/build-tools"],
+			"auto_enable": true
+		},
+		"godot-minigame": {
+			"git": "https://github.com/milesmou/godot-minigame.git",
+			"branch": "main",
+			"include": ["addons/godot-minigame"],
+			"auto_enable": true
+		}
+	}
+}
 ```
 
-### 3. 版本锁定策略
+### 3. 版本锁定与本地联调
 
-- **联调 / 开发期**：可使用 `"branch": "main"` 跟踪最新提交。
-- **正式项目 / 发布分支**：建议改为锁定 `"tag": "vX.Y.Z"` 或 `"commit": "<完整或短 SHA>"`，确保团队成员与 CI 的构建结果可复现，避免上游变更意外影响发布。
+- **联调 / 开发期**：可使用 `"branch": "main"`，或通过本机 `packages.local.json`（进 `.gitignore`）将任意依赖临时覆盖为本机路径而不污染 `packages-lock.json`。
+- **正式项目 / 发布分支**：建议锁定 `"tag": "vX.Y.Z"` 或 `"commit": "<SHA>"`，并提交 `packages-lock.json` 确保构建可复现。
 
 ### 4. `.gitignore` 配置规范
 
-- 必须忽略 `/.plugged/` 缓存目录，以及所有由 `plug.gd` 拉取的外部插件目录，禁止将拉取下来的插件源码提交到当前仓库。
-- **不要**忽略 `addons/gd-plug/` 和根目录的 `plug.gd`；若仓库同时维护自研插件，仅忽略外部拉取的目录，不要忽略整个 `/addons/`。
+- 必须忽略 `packages.local.json`，以及所有由 `godot-pm` 拉取的外部插件目录，禁止将拉取下来的插件源码提交到当前仓库（Git 缓存与同步状态统一存放在 `.godot/godot-pm/`）。
+- **不要**忽略 `addons/godot-pm/`、`packages.json` 和 `packages-lock.json`；若仓库同时维护自研插件，仅忽略外部拉取的目录，不要忽略整个 `/addons/`。
 
 ```gitignore
-/.plugged/
+packages.local.json
 /addons/build-tools/
-/addons/texture-compression-manager/
+/addons/godot-minigame/
 ```
 
 ### 5. 安装、更新与协作流程
 
-首次克隆项目后，在项目根目录执行：
-
-```sh
-godot --headless --path . -s plug.gd install
-```
-
-更新依赖插件到声明分支/版本的最新提交：
-
-```sh
-godot --headless --path . -s plug.gd update
-```
-
-- **启用插件**：安装完成后打开 Godot 编辑器（或先执行 `godot --headless --path . --import` 刷新资源与 UID 缓存），在「项目 → 项目设置 → 插件」中启用所需插件。若项目引用了声明 `export_layout="standard"` 的插件，建议一并引入并启用 `addons/build-tools`。
-- **只读依赖原则**：通过 `gd-plug` 拉取的目录视为只读依赖。如需修改外部插件，应在上游插件仓库完成改动、测试并推送后，再在业务工程中执行 `plug.gd update`（或更新 `plug.gd` 中的 `tag`/`commit`）同步，禁止直接在业务仓库修改并提交外部插件。
-- **项目文档同步**：接入 `gd-plug` 的工程应在自身 `README.md` 中说明上述 `install` / `update` 命令与需要启用的插件名称。
+- **自动安装**：首次克隆项目后直接用 Godot 编辑器打开 `project.godot`，`godot-pm` 会自动拉取缺失依赖、启用插件并在需要时重启编辑器。
+- **手动管理**：通过「Project → Tools → Package Manager (godot-pm)」执行 Sync、Update All、单包更新、添加/移除依赖或配置本地覆盖。
+- **只读依赖原则**：通过 `godot-pm` 拉取的目录视为只读依赖。如需修改外部插件，应在上游插件仓库完成改动、测试并推送后，再在业务工程中执行 Update 同步（联调期间可使用 `packages.local.json`）。
+- **项目文档同步**：接入 `godot-pm` 的工程应在自身 `README.md` 中说明依赖列表与自动同步流程。
